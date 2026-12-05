@@ -128,8 +128,24 @@ def run_job(jid, url, height, audio):
                     opts["format"] = (f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b")
                 else:
                     opts["format"] = "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b"
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                ydl.process_ie_result(dict(info), download=True)
+            fmts = [opts["format"]] if opts.get("format") else [None]
+            if audio:
+                fmts = ["bv*[height<=360]+ba", "wv*+ba", "ba/b", "w"]
+            last = None
+            for f in fmts:
+                o = dict(opts)
+                if f:
+                    o["format"] = f
+                try:
+                    with yt_dlp.YoutubeDL(o) as ydl:
+                        ydl.process_ie_result(dict(info), download=True)
+                    last = None
+                    break
+                except Exception as e:
+                    last = e
+                    j["pct"] = 0
+            if last:
+                raise last
         finally:
             SEM.release()
         files = [f for f in glob.glob(os.path.join(tmp, "*")) if not f.endswith((".part", ".ytdl"))]
