@@ -97,7 +97,7 @@ label{display:flex;gap:8px;align-items:center;margin-top:12px;color:#9aa3b2;font
 </style></head><body>
 <div class="card">
 <h1>Video Downloader</h1>
-<p>Paste a link to a video (X/Twitter, Reddit, Streamable and many more), then download.</p>
+<p>Paste a link to a video (X/Twitter, Instagram, TikTok and more), then download.</p>
 <input id="u" type="text" placeholder="https://..." autocomplete="off" autocapitalize="off">
 <label><input id="a" type="checkbox"> Audio only (MP3)</label>
 <button id="b">Download</button>
