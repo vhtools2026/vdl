@@ -4,7 +4,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
 RUN pip install --no-cache-dir flask gunicorn "yt-dlp[default]" curl_cffi
 WORKDIR /app
 COPY <<'PYEOF' /app/app.py
-import os, re, shutil, tempfile, threading, ipaddress, socket, time, uuid, glob
+import os, re, json, shutil, tempfile, threading, ipaddress, socket, time, uuid, glob
+import urllib.request
 from urllib.parse import urlparse
 from flask import Flask, request, jsonify, send_file, Response
 import yt_dlp
@@ -48,15 +49,63 @@ def sweep():
             j = JOBS.pop(k)
             shutil.rmtree(j.get("dir") or "/nonexistent", ignore_errors=True)
 
+def fx_info(url):
+    # Fallback for X/Twitter links that guest-token extraction can't see
+    # (adult-flagged or otherwise login-gated tweets). Uses the fxtwitter API.
+    m = re.search(r"(?:twitter|x)\.com/[^/]+/status(?:es)?/(\d+)", url)
+    if not m:
+        raise RuntimeError("not a tweet link")
+    sid = m.group(1)
+    req = urllib.request.Request("https://api.fxtwitter.com/i/status/" + sid,
+                                 headers={"User-Agent": "Mozilla/5.0 (compatible; vdl/1.1)"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = json.load(r)
+    tw = data.get("tweet") or {}
+    media = (tw.get("media") or {}).get("all") or []
+    formats, thumb, dur = [], None, None
+    for item in media:
+        if item.get("type") != "video":
+            continue
+        thumb = thumb or item.get("thumbnail_url")
+        dur = dur or item.get("duration")
+        for f in item.get("formats") or []:
+            if f.get("container") != "mp4" or not f.get("url"):
+                continue
+            fm = re.search(r"/vid/(?:avc1/)?(\d+)x(\d+)/", f["url"])
+            if not fm:
+                continue
+            w, h = int(fm.group(1)), int(fm.group(2))
+            br = f.get("bitrate") or 0
+            formats.append({"format_id": "http-%dp" % h, "url": f["url"], "ext": "mp4",
+                            "width": w, "height": h, "vcodec": "h264", "acodec": "aac",
+                            "protocol": "https", "container": "mp4",
+                            "tbr": br / 1000 if br else None,
+                            "filesize_approx": int(br / 8 * dur) if br and dur else None})
+    if not formats:
+        raise RuntimeError("no video in fx response")
+    formats.sort(key=lambda f: f["height"])
+    author = (tw.get("author") or {}).get("screen_name") or "x"
+    text = (tw.get("text") or "").strip()
+    title = (author + ": " + text)[:200] if text else "X video " + sid
+    return {"id": sid, "title": title, "duration": dur, "thumbnail": thumb,
+            "webpage_url": url, "extractor": "generic", "extractor_key": "Generic",
+            "ie_key": "Generic", "formats": formats}
+
 def get_info(url):
     with LOCK:
         hit = INFO.get(url)
     if hit and time.time() - hit[0] < 900:
         return hit[1]
     opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "socket_timeout": 20, "skip_download": True}
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
-        info = ydl.sanitize_info(info)
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+            info = ydl.sanitize_info(info)
+    except Exception as e:
+        try:
+            info = fx_info(url)
+        except Exception:
+            raise e
     with LOCK:
         INFO[url] = (time.time(), info)
     return info
