@@ -261,6 +261,7 @@ label{display:flex;gap:8px;align-items:center;margin-top:12px;color:#9aa3b2;font
   <label><input id="a" type="checkbox"> Audio only (MP3)</label>
   <button id="d">Download</button>
 </div>
+<button id="n" style="display:none;background:#2c3140">Download another video</button>
 <div id="bar"><i></i></div>
 <div id="msg"></div>
 </div>
@@ -278,8 +279,8 @@ async function check(){
     const q=$('q');q.innerHTML='';
     const b=document.createElement('option');b.value='';b.textContent='Best quality';q.appendChild(b);
     j.qualities.forEach(x=>{const o=document.createElement('option');o.value=x.height;o.textContent=x.height+'p'+mb(x.size);q.appendChild(o)});
-    $('opts').style.display='block';say('');
-  }catch(e){say(e.message||'Something went wrong.','err')}
+    $('opts').style.display='block';$('n').style.display='block';say('');
+  }catch(e){say(e.message||'Something went wrong.','err');$('n').style.display='block'}
   $('c').disabled=false;
 }
 async function dl(){
@@ -299,7 +300,8 @@ async function dl(){
   }catch(e){say(e.message||'Something went wrong.','err');$('bar').style.display='none'}
   $('d').disabled=false;$('c').disabled=false;
 }
-$('c').onclick=check;$('d').onclick=dl;$('u').addEventListener('keydown',e=>{if(e.key==='Enter')check()});
+function reset(){$('u').value='';cur='';$('opts').style.display='none';$('bar').style.display='none';$('n').style.display='none';say('');$('u').focus()}
+$('c').onclick=check;$('d').onclick=dl;$('n').onclick=reset;$('u').addEventListener('keydown',e=>{if(e.key==='Enter')check()});
 $('u').addEventListener('input',()=>{$('opts').style.display='none'});
 </script></body></html>
 HTMLEOF
